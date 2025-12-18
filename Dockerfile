@@ -1,4 +1,4 @@
-FROM python:3.11 as base
+FROM python:3.11 AS base
 
 ENV PROJECT_NAME="one-more-backend"
 
@@ -27,7 +27,7 @@ RUN apt-get update && \
 WORKDIR ${APP_HOME}
 
 
-FROM base as fastapi
+FROM base AS fastapi
 
 COPY entrypoint-fastapi.sh /usr/local/bin
 
@@ -36,7 +36,7 @@ ENTRYPOINT ["entrypoint-fastapi.sh"]
 CMD ["start"]
 
 
-FROM base as django
+FROM base AS django
 
 COPY entrypoint-django.sh /usr/local/bin
 
@@ -44,3 +44,8 @@ WORKDIR ./myproject
 EXPOSE ${APP_PORT}
 ENTRYPOINT ["entrypoint-django.sh"]
 CMD ["start"]
+
+FROM base AS producer
+WORKDIR ${APP_HOME}/fastapi-backend
+COPY . ${APP_HOME}
+ENTRYPOINT ["python", "-m", "app.producer.main"]

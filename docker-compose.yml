@@ -1,11 +1,9 @@
-version: '3.4'
-
 services:
   fastapi-app:
     build:
       context: .
       target: fastapi
-    image: one-more-backend-fastapi
+    # image: one-more-backend-fastapi
     ports:
       - 8000:8000
     volumes:
@@ -22,7 +20,7 @@ services:
     build:
       context: .
       target: django
-    image: one-more-backend-django
+    # image: one-more-backend-django
     ports:
       - 8010:8000
     volumes:
@@ -37,8 +35,10 @@ services:
 
   producer:
     build:
-      context: fastapi-backend/
-    image: one-more-backend
+      # context: fastapi-backend/
+      context: .
+    # image: one-more-backend
+      target: producer
     ports:
       - 8001:8000
     volumes:
@@ -46,10 +46,11 @@ services:
     environment:
       APP_DEBUG: 1
       DATABASES_DSN: postgresql+asyncpg://local:local@postgres:5432/postgres
-    command: ["producer"]
     depends_on:
       postgres:
         condition: service_healthy
+      kafka:
+        condition: service_started
 
   postgres:
     image: postgres:13
@@ -67,38 +68,43 @@ services:
       retries: 10
 
   zookeeper:
-      image: bitnami/zookeeper:latest
+      image: confluentinc/cp-zookeeper:7.4.10
       ports:
           - 2181:2181
       environment:
           - ALLOW_ANONYMOUS_LOGIN=yes
+          - ZOOKEEPER_CLIENT_PORT=2181
+          - ZOOKEEPER_TICK_TIME=2000
 
   kafka:
-      image: bitnami/kafka:latest
+      image: confluentinc/cp-kafka:7.4.10
       ports:
           - 9092:9092
           - 9093:9093
       environment:
           - KAFKA_BROKER_ID=1
-          - KAFKA_CFG_LISTENERS=PLAINTEXT://:9092
-          - KAFKA_CFG_ADVERTISED_LISTENERS=PLAINTEXT://127.0.0.1:9092
-          - KAFKA_CFG_ZOOKEEPER_CONNECT=zookeeper:2181
+          - KAFKA_ZOOKEEPER_CONNECT=zookeeper:2181
+          - KAFKA_LISTENERS=PLAINTEXT://:9092
+          - KAFKA_ADVERTISED_LISTENERS=PLAINTEXT://kafka:9092          
+          - KAFKA_LISTENER_SECURITY_PROTOCOL_MAP=PLAINTEXT:PLAINTEXT,OUTSIDE:PLAINTEXT
+          - KAFKA_INTER_BROKER_LISTENER_NAME=PLAINTEXT
           - ALLOW_PLAINTEXT_LISTENER=yes
-          - KAFKA_CFG_LISTENER_SECURITY_PROTOCOL_MAP=CLIENT:PLAINTEXT
-          - KAFKA_CFG_LISTENERS=CLIENT://:9092
-          - KAFKA_CFG_ADVERTISED_LISTENERS=CLIENT://kafka:9092
-          - KAFKA_CFG_INTER_BROKER_LISTENER_NAME=CLIENT
       depends_on:
           - zookeeper
   kafka-ui:
-    image: provectuslabs/kafka-ui
+    image: provectuslabs/kafka-ui:v0.7.2
     container_name: kafka-ui
+    depends_on:
+      - kafka
     ports:
       - 8090:8080
     restart: always
     environment:
       - KAFKA_CLUSTERS_0_NAME=local
       - KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS=kafka:9092
+      - DYNAMIC_CONFIG_ENABLED="true"
+    volumes:
+      - ./kui/config.yml:/etc/kafkaui/dynamic_config.yaml
   rabbitmq:
     image: rabbitmq:3-management-alpine
     container_name: "rabbitmq"

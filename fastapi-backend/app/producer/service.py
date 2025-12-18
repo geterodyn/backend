@@ -20,12 +20,33 @@ class ProducerService:
         await self._producer.start()
         self._counter = Counter("events", "Count of events", ["status"])
 
+    async def init_with_retries(self, retries: int = 10, delay: float = 10.0):
+        for attempt in range(1, retries+1):
+            try:
+                logging.warning("Connecting to Kafka (attempt %s/%s)...", attempt, retries)
+                self._producer = AIOKafkaProducer(
+                    bootstrap_servers=config.kafka.bootstrap_servers,
+                )
+                await registry.setup()
+                await self._producer.start()
+                self._counter = Counter("events", "Count of events", ["status"])
+                logging.info("Connected to Kafka")
+                return
+            except:
+                logging.warning("Kafka is not ready yet")
+                if attempt == retries:
+                    logging.error("Failed to connect to Kafka after %s attempts", retries)
+                    raise
+                await asyncio.sleep(delay)
+
+    
     async def close(self):
         await registry.close()
         await self._producer.stop()
 
     async def run(self):
-        await self.initialize()
+        # await self.initialize()
+        await self.init_with_retries()
         try:
             while True:
                 logging.warning("Trying to find event and produce it...")
